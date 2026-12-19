@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.mp4
+*.m4a
+*.png
+.DS_Store
+Thumbs.db
+
+# GitHub Releases
+badapple.py
