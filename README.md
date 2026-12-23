@@ -24,7 +24,7 @@
 
 其他注意点：
 
-- Linux 与 WSL 的音频时钟使用墙钟，画面可能领先声音几百毫秒；SSH 或无声卡环境加 `--mute`。
+- Linux 与 WSL 优先通过 `libpulse-simple` 按 40 ms 缓冲消费进度同步音频时钟（缺省时回退 `ffplay -stats` 主时钟）；SSH 或无声卡环境加 `--mute`。
 - macOS 音频路径通过 `ctypes` 调用系统 `AVAudioPlayer`，尚未实机验证。
 - WSL 默认未安装 `ffmpeg`，需要先执行 `sudo apt install ffmpeg`。
 
@@ -112,7 +112,7 @@ python player.py your_video.mp4
 - `player.py` 必须保持纯 ASCII。`build.py` 以 Latin-1 读取它再嵌入；任何非 ASCII 字符都会被当成载荷字节。
 - 播放器只用标准库，新增依赖会破坏“单文件零依赖”的前提。
 - `build.py` 用 `utf-8-sig` 写出 UTF-8 BOM，必须保留：Windows PowerShell 5.1 的 `Get-Content` 只认带 BOM 的 UTF-8 文件，否则会按 CP936 解码并显示乱码。
-- 播放器在 Windows 上用 `ctypes` 直接调用 WinMM，在 macOS 上调用 `AVAudioPlayer`，其他平台降级到 `ffplay`/`mpv`。
+- 播放器在 Windows 上用 `ctypes` 直接调用 WinMM，在 Linux 上优先通过 `libpulse-simple` 播放并同步消费时钟，在 macOS 上调用 `AVAudioPlayer`，其余环境依次降级到 `ffplay -stats` 主时钟或 `mpv`/`afplay`。
 - 默认的 1.5 倍对比度由 `player.py` 中的 `CONTRAST` 控制，用来压掉低分辨率下的运动灰边；改成 `1` 可还原原始对比度。
 
 ### 验证
@@ -128,7 +128,7 @@ python player.py your_video.mp4
 2. **单行启动**：`badapple.py` 只包含 `exec("🍎⋯⋯".encode('u32')[8::4])`。UTF-32 按每字符 4 字节排列，切片 `[8::4]` 跳过 BOM 与 `🍎`，取出每个变体选择符的低字节还原源码并执行。
 3. **增量渲染**：播放器按 `cw = round(ch * AR * 2)` 计算保持宽高比的字符网格，每帧只输出相对上一帧变化的字符区间。200×50 终端下 30 fps，平均约 13 KB/帧，单帧渲染约 2.5 ms。
 
-当前产物：8,530,172 字节、2,164,282 个字符，其中 2,164,252 个变体选择符；内嵌视频 360×270 H.264（30 fps），音频 44.1 kHz 单声道 AAC。
+当前产物：8,544,749 字节、2,167,941 个字符，其中 2,167,911 个变体选择符；内嵌视频 360×270 H.264（30 fps），音频 44.1 kHz 单声道 AAC。
 
 可见内容是否显示成“一行一苹果”，取决于终端是否把变体选择符当作零宽、且能否吞下百万字符的单行。Windows 实测均不满足，因此 `cat` 不在支持范围内。
 

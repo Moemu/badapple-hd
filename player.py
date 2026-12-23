@@ -186,10 +186,12 @@ def sink(path):
         unit = []; t0 = time.perf_counter()
 
         def calibrate():
+            w0 = time.perf_counter()
+            while raw() == 0 and time.perf_counter() - w0 < 1.5: time.sleep(.01)
             time.sleep(.03)                                      # skip the start-up jump
             a, w = raw(), time.perf_counter(); time.sleep(.1)
-            rate = (raw() - a) / (time.perf_counter() - w)
-            unit.append(sr if abs(rate / sr - 1) < .3 else 1e3 if abs(rate - 1e3) < 300 else 2 * sr)
+            rate = (raw() - a) / max(time.perf_counter() - w, 1e-6)
+            if rate > 100: unit.append(sr if abs(rate / sr - 1) < .3 else 1e3 if abs(rate - 1e3) < 300 else 2 * sr)
 
         threading.Thread(target=calibrate, daemon=True).start()
 
@@ -222,11 +224,65 @@ def sink(path):
                     return 1e9 if t >= end - .01 else t
                 return clock, (lambda: call(a, b'stop')), True
         except OSError: pass
-    for args in (['ffplay', '-nodisp', '-autoexit', '-loglevel', 'quiet', path], ['mpv', '--no-video', '--really-quiet', path], ['afplay', path]):
+    if sys.platform.startswith('linux'):  # PulseAudio / PipeWire / WSLg: real audio latency clock via libpulse-simple
+        try:
+            import ctypes as C
+            pa = C.CDLL('libpulse-simple.so.0')
+            sr = 44100
+            class SS(C.Structure): _fields_ = [('fmt', C.c_int), ('rate', C.c_uint32), ('ch', C.c_uint8)]
+            class BA(C.Structure): _fields_ = [('max', C.c_uint32), ('tlen', C.c_uint32), ('pre', C.c_uint32), ('min', C.c_uint32), ('frag', C.c_uint32)]
+            pa.pa_simple_new.restype = C.c_void_p
+            pa.pa_simple_new.argtypes = [C.c_char_p, C.c_char_p, C.c_int, C.c_char_p, C.c_char_p, C.POINTER(SS), C.c_void_p, C.POINTER(BA), C.POINTER(C.c_int)]
+            pa.pa_simple_write.argtypes = [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(C.c_int)]
+            pa.pa_simple_flush.argtypes = pa.pa_simple_drain.argtypes = [C.c_void_p, C.POINTER(C.c_int)]
+            pa.pa_simple_free.argtypes = [C.c_void_p]
+            pcm = P.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', path, '-vn', '-f', 's16le', '-ac', '1', '-ar', str(sr), '-'], stdin=P.DEVNULL, capture_output=True, check=True).stdout
+            err = C.c_int(0); u = 0xFFFFFFFF; tlen = sr * 2 // 25
+            s = pa.pa_simple_new(None, b'badapple', 1, None, b'audio', C.byref(SS(3, sr, 1)), None, C.byref(BA(u, tlen, u, u, u)), C.byref(err))
+            if s:
+                pos, halt = [None], [False]
+                def feed():                         # single thread owns s; write-pacing tracks hardware consumption without pa_simple_get_latency drift
+                    e2 = C.c_int(0); written = 0; step = sr * 2 // 50
+                    for off in range(0, len(pcm), step):
+                        if halt[0]: break
+                        ch = pcm[off:off + step]
+                        if pa.pa_simple_write(s, ch, len(ch), C.byref(e2)) < 0: break
+                        written += len(ch)
+                        if written > tlen: pos[0] = ((written - tlen) / (2 * sr), time.perf_counter())
+                    if halt[0]: pa.pa_simple_flush(s, C.byref(e2))
+                    else: pa.pa_simple_drain(s, C.byref(e2)); pos[0] = (1e9, 0.0)
+                    pa.pa_simple_free(s)
+                th = threading.Thread(target=feed, daemon=True); th.start()
+                def clock():
+                    p = pos[0]
+                    if p is None: return -.01
+                    return 1e9 if p[0] >= 1e9 else p[0] + (time.perf_counter() - p[1])
+                def stop(): halt[0] = True; th.join(1.0)
+                return clock, stop, True
+        except OSError: pass
+    if shutil.which('ffplay'):
+        p = P.Popen(['ffplay', '-nodisp', '-autoexit', '-loglevel', 'info', '-stats', path], stdin=P.DEVNULL, stdout=P.DEVNULL, stderr=P.PIPE)
+        pos = [None]
+        def track():
+            try:
+                fd = p.stderr.fileno()
+                while True:
+                    b = os.read(fd, 4096)
+                    if not b: break
+                    m = re.findall(rb'(\d+\.\d+)\s+M-A:', b)
+                    if m: pos[0] = (float(m[-1]), time.perf_counter())
+            except OSError: pass
+        threading.Thread(target=track, daemon=True).start()
+        def clock():
+            if p.poll() is not None: return 1e9
+            v = pos[0]
+            return -.01 if v is None else v[0] + (time.perf_counter() - v[1])
+        return clock, p.terminate, True
+    for args in (['mpv', '--no-video', '--really-quiet', path], ['afplay', path]):
         if shutil.which(args[0]): p = P.Popen(args, stdin=P.DEVNULL, stdout=P.DEVNULL, stderr=P.DEVNULL); break
     else: raise OSError('nothing to play audio with: install ffmpeg')
-    t0 = time.time()             # ponytail: wall clock here, so the picture leads ffplay's start-up by a few 100 ms
-    return lambda: time.time() - t0, p.terminate, False
+    t0 = time.perf_counter()     # ponytail: wall clock fallback only when neither PulseAudio nor ffplay is available
+    return lambda: time.perf_counter() - t0, p.terminate, False
 
 
 def main():
@@ -243,14 +299,14 @@ def main():
     n, rd, o, stop = w * h * 3, ff.stdout.read, sys.stdout.buffer, lambda: None
     try:
         f = rd(n)                                    # decode the first frame before the sound starts
-        if '--mute' in sys.argv:
-            t0 = time.time(); clock, ends = (lambda: time.time() - t0), False
-        else: clock, stop, ends = sink(fu)
         o.write(b'\x1b[?1049h\x1b[?25l')
         mode = pick_mode()
         if mode != 2 and (block_width() == 2 or '@cjkwide' in os.environ.get('LANG', '')):         # a CJK-locale terminal draws block characters two cells wide
             print('block characters are double width in this terminal: falling back to --plain', file=sys.stderr); mode = 2
         o.write(b'\x1b[2J'); o.flush()
+        if '--mute' in sys.argv:
+            t0 = time.perf_counter(); clock, ends = (lambda: time.perf_counter() - t0), False
+        else: clock, stop, ends = sink(fu)
         draw = make(cw, ch, top, left, mode)[0]; i = 0
         while f:
             c = clock()
@@ -258,9 +314,12 @@ def main():
             t = i / FPS; d = t - c
             if d > 0:
                 if d > .002: time.sleep(d - .001)
-                w0 = time.time()
-                while clock() < t:
-                    if time.time() - w0 > 3: sys.exit('audio stalled')   # never spin forever on a frozen clock
+                w0 = time.perf_counter()
+                while True:
+                    c = clock()
+                    if c >= t: break
+                    if time.perf_counter() - w0 > 3: sys.exit('audio stalled')   # never spin forever on a frozen clock
+                    if t - c > .002: time.sleep(.001)
             elif d < -.04: i += 1; f = rd(n); continue                  # too late to be worth showing: drop the frame
             o.write(draw(f).encode()); o.flush(); i += 1; f = rd(n)
         while ends:                                  # let the tail of the soundtrack finish
