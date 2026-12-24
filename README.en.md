@@ -42,7 +42,7 @@ Additional notes:
 
 ### Play the Single File
 
-Download [`badapple.py`](https://github.com/Moemu/badapple-python/releases/download/v1.0/badapple.py) from [Release v1.0](https://github.com/Moemu/badapple-python/releases/tag/v1.0), then run:
+Download [`badapple.py`](https://github.com/Moemu/badapple-python/releases/latest/download/badapple.py) from the [latest release](https://github.com/Moemu/badapple-python/releases/latest), then run:
 
 ```bash
 python badapple.py --check      # Optional: inspect pixel dimensions, protocol support, and test pattern

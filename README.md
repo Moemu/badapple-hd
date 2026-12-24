@@ -42,7 +42,7 @@
 
 ### 播放单文件
 
-从 [Release v1.0](https://github.com/Moemu/badapple-python/releases/tag/v1.0) 下载 [`badapple.py`](https://github.com/Moemu/badapple-python/releases/download/v1.0/badapple.py)，随后执行：
+从 [Releases](https://github.com/Moemu/badapple-python/releases/latest) 下载最新版 [`badapple.py`](https://github.com/Moemu/badapple-python/releases/latest/download/badapple.py)，随后执行：
 
 ```bash
 python badapple.py --check      # 可选：检查终端尺寸、块字符宽度与测试色块
