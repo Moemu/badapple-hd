@@ -1,10 +1,14 @@
-# badapple-hd
+# Bad Apple, 但只有一行 Python 命令
+
+简体中文 | [English](README.en.md)
 
 ## 简介
 
-[![asciicast](https://asciinema.org/a/1276793.svg)](https://asciinema.org/a/1276793)
+<div align=center>
+    <img src="docs/demo.gif" alt="终端操作演示">
+</div>
 
-`badapple-hd` 把完整的 720p 黑白灰度 H.264 视频、Opus 音轨和终端播放器编码进单个 `🍎` 后的不可见 Unicode 变体选择符中。生成的 `badapple.py` 在抑制变体选择符的渲染器里只显示一行 `exec("🍎…".encode('u32')[8::4])`，运行后自动探测终端像素图形协议与窗口像素尺寸，以原生像素（Kitty / Sixel / iTerm2）或高阶字符模式同步播放画面与声音。
+`badapple-python` 把完整的 720p 黑白灰度 H.264 视频、Opus 音轨和终端播放器编码进单个 `🍎` 后的不可见 Unicode 变体选择符中。生成的 `badapple.py` 在抑制变体选择符的渲染器里只显示一行 `exec("🍎…".encode('u32')[8::4])`，运行后自动探测终端像素图形协议与窗口像素尺寸，以原生像素（Kitty / Sixel / iTerm2）或高阶字符模式同步播放画面与声音。
 
 - **单文件**：约 16.9 MB（< 20 MB），一个 `🍎`，一个 `python badapple.py` 命令。
 - **真像素 HD + 多级降级**：自动探测 Kitty 图形协议（256 级灰度 PNG）、黑白特化 Sixel（Windows Terminal 1.22+ / Konsole）、iTerm2 内联图像，以及六分块 / 四分块 / 半块 / 纯色块四档字符回退。
@@ -38,7 +42,7 @@
 
 ### 播放单文件
 
-从 [Release v1.0](https://github.com/Moemu/badapple-hd/releases/tag/v1.0) 下载 [`badapple.py`](https://github.com/Moemu/badapple-hd/releases/download/v1.0/badapple.py)，随后执行：
+从 [Release v1.0](https://github.com/Moemu/badapple-python/releases/tag/v1.0) 下载 [`badapple.py`](https://github.com/Moemu/badapple-python/releases/download/v1.0/badapple.py)，随后执行：
 
 ```bash
 python badapple.py --check      # 可选：检查终端尺寸、块字符宽度与测试色块
